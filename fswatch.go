@@ -24,6 +24,7 @@ var (
 	FSResponse   = makefsresp()
 	FSDir        string
 	NeedReload   = safestack.NewSafeStack([]bool{})
+	nameIndex    map[string]FSEntry // name -> FSEntry for O(1) parent lookup
 )
 
 func WatchFS(done chan struct{}) {
@@ -54,6 +55,7 @@ func WatchFS(done chan struct{}) {
 	}
 
 	ReloadFSInfo(w)
+	close(done) // signal main() that initial scan is done
 
 	go func() {
 		for {
@@ -74,45 +76,47 @@ func WatchFS(done chan struct{}) {
 }
 
 func ReloadFSInfo(w *watcher.Watcher) {
-	// fmt.Println("ReloadFSInfo")
-	ServingFiles.WriteAll(buildwatcherentries(w))
+	entries := buildwatcherentries(w)
+	nameIndex = buildNameIndex(entries)
+	ServingFiles.WriteAll(entries)
 	ServingFiles.SortByName()
 
-	ServeFileMap.WriteAll(buildwatcherfmap())
-	ServingDirs.WriteAll(buildwatcherdirmap())
+	fm, dm := buildFileAndDirMaps(entries)
+	ServeFileMap.WriteAll(fm)
+	ServingDirs.WriteAll(dm)
 	populaterestrictions()
 	FSResponse.Set(fsdeephtml(), insertfilejs())
 }
 
 func findparentfromname(n string) FSEntry {
-	var parent FSEntry
-	for _, sf := range ServingFiles.ReadAll() {
-		if sf.MyRelativePath() == n && sf.IsDir {
-			parent = sf
-			break
-		}
+	if e, ok := nameIndex[n]; ok && e.IsDir {
+		return e
 	}
-	return parent
+	return FSEntry{}
 }
 
-func buildwatcherfmap() map[uint64]FSEntry {
-	sf := make(map[uint64]FSEntry)
-	for _, f := range ServingFiles.ReadAll() {
-		if !f.IsDir {
-			sf[f.Inode] = f
-		}
-	}
-	return sf
-}
-
-func buildwatcherdirmap() map[uint64]FSEntry {
-	sd := make(map[uint64]FSEntry)
-	for _, f := range ServingFiles.ReadAll() {
+func buildNameIndex(entries []FSEntry) map[string]FSEntry {
+	idx := make(map[string]FSEntry, len(entries))
+	for _, f := range entries {
 		if f.IsDir {
-			sd[f.Inode] = f
+			idx[f.MyRelativePath()] = f
 		}
 	}
-	return sd
+	return idx
+}
+
+// buildFileAndDirMaps builds both file and directory maps in a single pass.
+func buildFileAndDirMaps(entries []FSEntry) (map[uint64]FSEntry, map[uint64]FSEntry) {
+	fm := make(map[uint64]FSEntry, len(entries))
+	dm := make(map[uint64]FSEntry, len(entries))
+	for _, f := range entries {
+		if f.IsDir {
+			dm[f.Inode] = f
+		} else {
+			fm[f.Inode] = f
+		}
+	}
+	return fm, dm
 }
 
 func populaterestrictions() {
@@ -154,15 +158,9 @@ func checkforuserrestrictionabove(d FSEntry) FSEntry {
 }
 
 func buildwatcherentries(w *watcher.Watcher) []FSEntry {
-	abs, err := filepath.Abs(FSDir)
-	if err != nil {
-		log.Fatalln(err)
-	}
-
 	var entries []FSEntry
 	for path, f := range w.WatchedFiles() {
-		if path == abs {
-			// skip FSDir itself
+		if path == AbsPath[:len(AbsPath)-1] {
 			continue
 		}
 		thisentry := finfintofsentry(path, f)
@@ -173,13 +171,12 @@ func buildwatcherentries(w *watcher.Watcher) []FSEntry {
 }
 
 func finfintofsentry(p string, f fs.FileInfo) FSEntry {
-	abs, err := filepath.Abs(FSDir)
-	if err != nil {
-		log.Fatalln(err)
-	}
-
 	var thisentry FSEntry
-	thisentry.RelPath, _ = strings.CutPrefix(p, abs+"/")
+	thisentry.RelPath = strings.TrimPrefix(p, AbsPath)
+	if thisentry.RelPath == p || strings.Contains(thisentry.RelPath, "..") {
+		fmt.Printf("finfoToFSEntry() path escape detected for '%s'\n", p)
+		return FSEntry{}
+	}
 	thisentry.Mode = f.Mode()
 	thisentry.IsDir = f.Mode().IsDir()
 	thisentry.Genealogy = strings.Split(thisentry.RelPath, "/")
@@ -219,9 +216,15 @@ func finfintofsentry(p string, f fs.FileInfo) FSEntry {
 
 func contentsofthisdirectory(d FSEntry) []FSEntry {
 	var contents []FSEntry
-	cnt, err := os.ReadDir(AbsPath + d.MyRelativePath())
+	safePath := filepath.Clean(AbsPath + d.MyRelativePath())
+	if !strings.HasPrefix(safePath, AbsPath) {
+		fmt.Printf("contentsofthisdirectory() path escape detected for '%s'\n", safePath)
+		return contents
+	}
+
+	cnt, err := os.ReadDir(safePath)
 	if err != nil {
-		fmt.Println(fmt.Sprintf("contentsofthisdirectory() os.ReadDir failed for '%s'", AbsPath+d.MyRelativePath()))
+		fmt.Println(fmt.Sprintf("contentsofthisdirectory() os.ReadDir failed for '%s'", safePath))
 		return contents
 	}
 
@@ -232,7 +235,10 @@ func contentsofthisdirectory(d FSEntry) []FSEntry {
 			continue
 		}
 
-		ent := finfintofsentry(AbsPath+d.MyRelativePath()+"/"+fi.Name(), inf)
+		ent := finfintofsentry(filepath.Join(safePath, fi.Name()), inf)
+		if ent.Inode == 0 {
+			continue
+		}
 		contents = append(contents, ent)
 	}
 
