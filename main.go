@@ -5,7 +5,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 func main() {
@@ -20,9 +19,12 @@ func main() {
 	for i, a := range args {
 		switch a {
 		case "-h":
-			fmt.Printf(HELP)
+			fmt.Print(HELP)
 			os.Exit(0)
 		case "-d":
+			if i+1 >= len(args) {
+				log.Fatalln("-d requires an argument")
+			}
 			FSDir = args[i+1]
 		}
 	}
@@ -33,8 +35,10 @@ func main() {
 	}
 	AbsPath = abs + "/"
 
-	go WatchFS()
-	time.Sleep(100 * time.Millisecond)
+	done := make(chan struct{})
+	go WatchFS(done)
+	<-done
+
 	fmt.Println("html")
 	fmt.Println(FSResponse.GetHTML())
 	fmt.Println("js")

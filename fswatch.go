@@ -26,7 +26,7 @@ var (
 	NeedReload   = safestack.NewSafeStack([]bool{})
 )
 
-func WatchFS() {
+func WatchFS(done chan struct{}) {
 	w := watcher.New()
 
 	NeedReload.NewMax(1)
@@ -194,10 +194,10 @@ func finfintofsentry(p string, f fs.FileInfo) FSEntry {
 
 	stat, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		// fmt.Printf("unable to find inode via syscall.Stat_t")
-	} else {
-		thisentry.Inode = stat.Ino
+		fmt.Printf("finfoToFSEntry() could not get stat info for '%s'\n", p)
+		return FSEntry{}
 	}
+	thisentry.Inode = stat.Ino
 
 	if !thisentry.IsDir {
 		thisentry.Size = fmt.Sprintf("%s", humanize.Bytes(uint64(stat.Size)))

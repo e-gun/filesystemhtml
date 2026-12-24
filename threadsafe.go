@@ -39,14 +39,14 @@ func (r *fsresp) Set(html string, js string) {
 }
 
 func (r *fsresp) GetHTML() string {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
 	return r.HTML
 }
 
 func (r *fsresp) GetJS() string {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
 	return r.JS
 }
 
@@ -70,8 +70,8 @@ func (ss *servingslice) WriteAll(ee []FSEntry) {
 }
 
 func (ss *servingslice) ReadAll() []FSEntry {
-	ss.mutex.Lock()
-	defer ss.mutex.Unlock()
+	ss.mutex.RLock()
+	defer ss.mutex.RUnlock()
 	return ss.FSEs
 }
 
@@ -83,8 +83,8 @@ func (ss *servingslice) SortByName() {
 }
 
 func (ss *servingslice) GetLen() int {
-	ss.mutex.Lock()
-	defer ss.mutex.Unlock()
+	ss.mutex.RLock()
+	defer ss.mutex.RUnlock()
 	return len(ss.FSEs)
 }
 
@@ -115,8 +115,8 @@ func (sm *servingmap) WriteAll(fsm map[uint64]FSEntry) {
 }
 
 func (sm *servingmap) ReadOne(i uint64) FSEntry {
-	sm.mutex.Lock()
-	defer sm.mutex.Unlock()
+	sm.mutex.RLock()
+	defer sm.mutex.RUnlock()
 	if f, ok := sm.EntryMap[i]; ok {
 		return f
 	} else {
@@ -125,13 +125,13 @@ func (sm *servingmap) ReadOne(i uint64) FSEntry {
 }
 
 func (sm *servingmap) ReadAll() map[uint64]FSEntry {
-	sm.mutex.Lock()
-	defer sm.mutex.Unlock()
+	sm.mutex.RLock()
+	defer sm.mutex.RUnlock()
 	return sm.EntryMap
 }
 
 func (sm *servingmap) GetLen() int {
-	sm.mutex.Lock()
-	defer sm.mutex.Unlock()
+	sm.mutex.RLock()
+	defer sm.mutex.RUnlock()
 	return len(sm.EntryMap)
 }

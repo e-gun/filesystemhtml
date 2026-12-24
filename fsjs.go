@@ -3,7 +3,43 @@ package filesystemhtml
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
+
+// escapeJS escapes a string for safe inclusion in a JavaScript string literal.
+func escapeJS(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '"', '\\', '\b', '\f', '\n', '\r', '\t':
+			switch r {
+			case '"':
+				b.WriteString(`\"`)
+			case '\\':
+				b.WriteString(`\\`)
+			case '\b':
+				b.WriteString(`\b`)
+			case '\f':
+				b.WriteString(`\f`)
+			case '\n':
+				b.WriteString(`\n`)
+			case '\r':
+				b.WriteString(`\r`)
+			case '\t':
+				b.WriteString(`\t`)
+			}
+		default:
+			if r < 0x20 || (r >= 0xD800 && r <= 0xDFFF) {
+				b.WriteString(fmt.Sprintf("\\u%04x", r))
+			} else if !utf8.ValidRune(r) {
+				b.WriteString(`\ufffd`)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return b.String()
+}
 
 func insertfilejs() string {
 	var directories []FSEntry
@@ -64,7 +100,7 @@ func folderjqueryjs(directories []FSEntry) string {
 
 	var newjs []string
 	for _, d := range directories {
-		newjs = append(newjs, fmt.Sprintf(FSJS, d.Inode, d.Name,
+		newjs = append(newjs, fmt.Sprintf(FSJS, d.Inode, escapeJS(d.Name),
 			d.Inode, d.Inode, d.Inode,
 			d.Inode, d.Inode, d.Inode, d.Inode,
 			d.Inode, d.Inode,

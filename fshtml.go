@@ -3,6 +3,7 @@ package filesystemhtml
 import (
 	"cmp"
 	"fmt"
+	"html/template"
 	"slices"
 	"strings"
 )
@@ -71,6 +72,10 @@ func fsdeephtml() string {
 			f.NoIndent = true
 			itemsattop = append(itemsattop, f)
 		}
+	}
+
+	if len(directories) == 0 {
+		return ""
 	}
 
 	toplevel := directories[0].Level
@@ -146,7 +151,7 @@ func onedirhtml(f FSEntry) string {
 		chunks = append(chunks, MyFStyle.Lock)
 	}
 
-	chunks = append(chunks, fmt.Sprintf(SPANA, f.Inode, f.Name))
+	chunks = append(chunks, fmt.Sprintf(SPANA, f.Inode, template.HTMLEscapeString(f.Name)))
 
 	if f.IsUniversalRead() {
 		chunks = append(chunks, "</span>")
@@ -179,7 +184,7 @@ func onedochtml(f FSEntry) string {
 		chunks = append(chunks, MyFStyle.Lock)
 	}
 
-	chunks = append(chunks, fmt.Sprintf(FINF, f.Name, f.Size))
+	chunks = append(chunks, fmt.Sprintf(FINF, template.HTMLEscapeString(f.Name), f.Size))
 
 	if f.IsUniversalRead() {
 		chunks = append(chunks, "</span>")

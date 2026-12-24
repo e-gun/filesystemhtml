@@ -36,8 +36,6 @@ func (f *FSEntry) PopulateParentMap() {
 		f.Parents[p.Inode] = true
 		myparentname = strings.Join(p.Genealogy[0:len(p.Genealogy)-1], "/")
 	}
-	fmt.Println(f.Name)
-	fmt.Println(f.Parents)
 }
 
 func (f *FSEntry) MyRelativePath() string {
@@ -45,26 +43,18 @@ func (f *FSEntry) MyRelativePath() string {
 }
 
 func (f *FSEntry) IsUniversalRead() bool {
-	p := fmt.Sprintf("%s", f.Mode.Perm()) // "-rw-r--r--"
-	if string(p[len(p)-3]) == "r" {
-		return true
-	} else {
-		return false
-	}
+	return f.Mode&0o004 != 0
 }
 
 func (f *FSEntry) IsChildOfReadableParents() bool {
 	mypath := f.Genealogy
-	fmt.Println(mypath)
 	var parents []FSEntry
 	for i := range mypath {
-		fmt.Printf("file: %s \t parent: %s\n", f.Name, strings.Join(mypath[0:i], "/"))
 		parents = append(parents, findparentfromname(strings.Join(mypath[0:i], "/")))
 	}
 
 	canread := true
 	for _, parent := range parents {
-		fmt.Printf("file: %s \t parent: %s \t parent IsUniversalRead: %t\n", f.Name, parent.Name, parent.IsUniversalRead())
 		if !parent.IsUniversalRead() {
 			canread = false
 		}
